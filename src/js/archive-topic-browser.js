@@ -21,6 +21,7 @@ export class ArchiveTopicBrowser {
         this.isOpen = false;
         this.panelWidth = 380;
         this._lastToggle = 0;
+        this._browseGeneration = 0;
 
         ArchiveTopicBrowser.instance = this;
         this.init();
@@ -233,6 +234,7 @@ export class ArchiveTopicBrowser {
 
     browseRoot() {
         if (!this.tree) return;
+        this._browseGeneration++;
         this.tree.innerHTML = '';
         this.treeNodes.clear();
         this.createRootNode();
@@ -245,6 +247,7 @@ export class ArchiveTopicBrowser {
     // parentPath === null means the root level; '' is a real (empty-named) level.
     async loadTopicLevel(pattern, container, parentPath = null) {
         if (!container) return;
+        const gen = this._browseGeneration;
         try {
             const loadingItem = this.doc.createElement('li');
             loadingItem.className = 'tree-node loading-item';
@@ -262,6 +265,8 @@ export class ArchiveTopicBrowser {
                 topic: pattern,
                 archiveGroup: this.selectedArchiveGroup
             });
+
+            if (gen !== this._browseGeneration) return;
 
             if (loadingItem.parentNode) {
                 container.removeChild(loadingItem);
@@ -284,6 +289,7 @@ export class ArchiveTopicBrowser {
                 container.appendChild(this.emptyItem());
             }
         } catch (error) {
+            if (gen !== this._browseGeneration) return;
             console.error('Error loading topic level:', error);
             const loadingItems = container.querySelectorAll('.loading-item');
             loadingItems.forEach(item => item.parentNode && container.removeChild(item));
@@ -297,25 +303,30 @@ export class ArchiveTopicBrowser {
     groupTopicsByLevel(topics, parentPath) {
         const grouped = new Map();
         const parentLevels = parentPath !== null ? parentPath.split('/').length : 0;
+        const requiredPrefix = parentPath !== null ? `${parentPath}/` : null;
 
         for (const topic of topics) {
+            if (requiredPrefix !== null && !topic.topic.startsWith(requiredPrefix)) {
+                continue;
+            }
             const levels = topic.topic.split('/');
-            const targetLevel = parentLevels === 0 ? 0 : parentLevels;
+            const targetLevel = parentLevels;
 
             if (levels.length > targetLevel) {
                 const nextLevel = levels[targetLevel];
-                const isDeeper = levels.length > targetLevel + 1;
                 const isExact = levels.length === targetLevel + 1;
 
+                // browseTopics with single-level '+' only returns names at the queried depth,
+                // so every returned node may have child levels until expanded.
                 if (!grouped.has(nextLevel)) {
                     grouped.set(nextLevel, {
                         hasValue: isExact && topic.hasValue,
-                        hasChildren: isDeeper
+                        hasChildren: true
                     });
                 } else {
                     const existing = grouped.get(nextLevel);
                     existing.hasValue = existing.hasValue || (isExact && topic.hasValue);
-                    existing.hasChildren = existing.hasChildren || isDeeper;
+                    existing.hasChildren = true;
                 }
             }
         }
@@ -374,14 +385,14 @@ export class ArchiveTopicBrowser {
         }
 
         const nameSpan = this.doc.createElement('span');
-        nameSpan.textContent = name;
+        nameSpan.textContent = name === '' ? '(empty)' : name;
 
         item.appendChild(toggle);
         item.appendChild(icon);
         item.appendChild(nameSpan);
         li.appendChild(item);
 
-        this.treeNodes.set(fullPath, { element: li, item, toggle, expanded: false, hasChildren, fullPath });
+        this.treeNodes.set(fullPath, { element: li, item, toggle, expanded: false, loading: false, childContainer: null, hasChildren, fullPath });
 
         if (hasChildren) {
             toggle.addEventListener('click', (e) => {
@@ -412,23 +423,28 @@ export class ArchiveTopicBrowser {
 
     async toggleNode(fullPath) {
         const nodeData = this.treeNodes.get(fullPath);
-        if (!nodeData || !nodeData.hasChildren) return;
+        if (!nodeData || !nodeData.hasChildren || nodeData.loading) return;
 
         if (nodeData.expanded) {
-            const childContainer = nodeData.element.querySelector('.tree-children');
-            if (childContainer) childContainer.classList.add('collapsed');
+            if (nodeData.childContainer) nodeData.childContainer.classList.add('collapsed');
             nodeData.toggle.classList.remove('expanded');
             nodeData.expanded = false;
         } else {
-            let childContainer = nodeData.element.querySelector('.tree-children');
-            if (!childContainer) {
-                childContainer = this.doc.createElement('ul');
+            if (!nodeData.childContainer) {
+                const childContainer = this.doc.createElement('ul');
                 childContainer.className = 'tree-children';
                 nodeData.element.appendChild(childContainer);
-                const pattern = `${fullPath}/+`;
-                await this.loadTopicLevel(pattern, childContainer, fullPath);
+                nodeData.childContainer = childContainer;
+                nodeData.loading = true;
+                try {
+                    const pattern = `${fullPath}/+`;
+                    await this.loadTopicLevel(pattern, childContainer, fullPath);
+                } finally {
+                    nodeData.loading = false;
+                }
+                if (!this.treeNodes.has(fullPath) || this.treeNodes.get(fullPath) !== nodeData) return;
             }
-            childContainer.classList.remove('collapsed');
+            nodeData.childContainer.classList.remove('collapsed');
             nodeData.toggle.classList.add('expanded');
             nodeData.expanded = true;
         }
