@@ -105,7 +105,7 @@ class Plc4xClientDetailManager {
         }
     }
 
-    async loadClient() {
+    async loadClient({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -158,7 +158,8 @@ class Plc4xClientDetailManager {
                 return;
             }
 
-            this.renderClient();
+            if (!preserveForm) this.renderClient();
+            this.renderAddresses();
 
         } catch (error) {
             console.error('Error loading client:', error);
@@ -194,9 +195,6 @@ class Plc4xClientDetailManager {
         document.getElementById('client-polling-interval').value = this.clientData.config.pollingInterval;
         document.getElementById('client-reconnect-delay').value = this.clientData.config.reconnectDelay;
         document.getElementById('client-config-enabled').checked = this.clientData.config.enabled;
-
-        // Render addresses
-        this.renderAddresses();
 
         // Timestamps
         const timestampsSection = document.getElementById('timestamps-section');
@@ -357,7 +355,7 @@ class Plc4xClientDetailManager {
 
             if (response.success) {
                 this.hideAddAddressModal();
-                await this.loadClient();
+                await this.loadClient({ preserveForm: true });
                 this.showSuccess(`Address "${plcAddress}" ${isEditing ? 'updated' : 'added'} successfully`);
             } else {
                 const errors = response.errors || ['Unknown error'];
@@ -403,7 +401,7 @@ class Plc4xClientDetailManager {
             });
 
             if (result.plc4xDevice.deleteAddress.success) {
-                await this.loadClient();
+                await this.loadClient({ preserveForm: true });
                 this.showSuccess(`Address "${this.deleteAddressName}" deleted successfully`);
             } else {
                 const errors = result.plc4xDevice.deleteAddress.errors || ['Unknown error'];

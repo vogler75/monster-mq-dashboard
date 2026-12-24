@@ -128,7 +128,7 @@ class WinCCOaClientDetailManager {
         if (deleteBtn) deleteBtn.style.display = 'none';
     }
 
-    async loadClient() {
+    async loadClient({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -177,7 +177,9 @@ class WinCCOaClientDetailManager {
                 return;
             }
 
-            this.renderClient();
+            if (!preserveForm) this.renderClient();
+            this.queries = this.clientData.config.addresses || [];
+            this.renderQueries();
 
         } catch (error) {
             console.error('Error loading client:', error);
@@ -220,10 +222,6 @@ class WinCCOaClientDetailManager {
         document.getElementById('client-convert-underscore-to-slash').checked = transformConfig.convertUnderscoreToSlash;
         document.getElementById('client-regex-pattern').value = transformConfig.regexPattern || '';
         document.getElementById('client-regex-replacement').value = transformConfig.regexReplacement || '';
-
-        // Queries
-        this.queries = this.clientData.config.addresses || [];
-        this.renderQueries();
 
         // Timestamps
         document.getElementById('timestamps-section').style.display = 'block';
@@ -404,7 +402,7 @@ class WinCCOaClientDetailManager {
 
             if (response.success) {
                 // Reload client data to get updated addresses
-                await this.loadClient();
+                await this.loadClient({ preserveForm: true });
                 this.showSuccess(isEditing ? 'Query updated successfully' : 'Query added successfully');
             } else {
                 const errors = response.errors || ['Unknown error'];
@@ -455,7 +453,7 @@ class WinCCOaClientDetailManager {
 
                 if (result.winCCOaDevice.deleteAddress.success) {
                     // Reload client data to get updated addresses
-                    await this.loadClient();
+                    await this.loadClient({ preserveForm: true });
                     this.showSuccess('Query deleted successfully');
                 } else {
                     const errors = result.winCCOaDevice.deleteAddress.errors || ['Unknown error'];

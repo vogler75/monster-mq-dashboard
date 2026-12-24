@@ -1,3 +1,4 @@
+import { renderEnabledState } from './connector-status.js';
 // Mounted by the SPA router; resources and handler bindings belong to this visit.
 export function mount(page) {
 const { window, document, ui, setInterval, clearInterval, setTimeout, clearTimeout,
@@ -167,7 +168,6 @@ class KafkaClientDetailManager {
         document.getElementById('client-payload-format').value = cfg.payloadFormat;
         this.updatePayloadFormatHint();
         document.getElementById('client-reconnect-delay').value = cfg.reconnectDelayMs;
-        document.getElementById('client-enabled').checked = d.enabled;
 
         // Inbound Config
         const inboundEnabled = cfg.inboundEnabled !== false;
@@ -201,21 +201,7 @@ class KafkaClientDetailManager {
         this.setText('client-updated-at', new Date(d.updatedAt).toLocaleString());
 
         // Status badge
-        const statusBadge = document.getElementById('client-status');
-        if (d.enabled) {
-            statusBadge.className = 'status-badge status-enabled';
-            statusBadge.textContent = 'ENABLED';
-        } else {
-            statusBadge.className = 'status-badge status-disabled';
-            statusBadge.textContent = 'DISABLED';
-        }
-
-        // Toggle button
-        const toggleBtn = document.getElementById('toggle-client-btn');
-        if (toggleBtn) {
-            toggleBtn.textContent = d.enabled ? 'Stop Client' : 'Start Client';
-            toggleBtn.className = d.enabled ? 'btn btn-warning' : 'btn btn-success';
-        }
+        renderEnabledState(document, 'client', 'Client', d.enabled);
 
         // Show content
         document.getElementById('client-content').style.display = 'block';
@@ -364,7 +350,8 @@ class KafkaClientDetailManager {
             const mutation = `mutation ToggleKafkaClient($name: String!, $enabled: Boolean!) { kafkaClient { toggle(name: $name, enabled: $enabled) { success errors client { enabled } } } }`;
             const result = await this.client.query(mutation, { name: this.clientName, enabled: newState });
             if (result.kafkaClient.toggle.success) {
-                await this.loadClientData();
+                this.clientData.enabled = newState;
+                renderEnabledState(document, 'client', 'Client', newState);
                 this.showSuccess(`Kafka client ${newState ? 'started' : 'stopped'} successfully`);
             } else {
                 const errors = result.kafkaClient.toggle.errors || ['Unknown error'];

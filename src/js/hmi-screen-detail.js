@@ -94,7 +94,7 @@ class HmiScreenDetailManager {
         document.getElementById('files-section').style.display = 'none';
     }
 
-    async loadHmi() {
+    async loadHmi({ preserveForm = false } = {}) {
         window.ui.setLoading(true);
         window.ui.clearError();
         try {
@@ -131,7 +131,8 @@ class HmiScreenDetailManager {
                 throw new Error(`HMI screen "${this.hmiName}" not found`);
             }
 
-            this.populateForm();
+            if (!preserveForm) this.populateForm();
+            this.renderPackage();
         } catch (e) {
             console.error('Failed to load HMI detail:', e);
             window.ui.showError('Failed to load HMI details: ' + e.message);
@@ -180,7 +181,11 @@ class HmiScreenDetailManager {
         // Show buttons
         document.getElementById('delete-btn').style.display = 'inline-flex';
         document.getElementById('export-btn').style.display = 'inline-flex';
+    }
 
+    renderPackage() {
+        const d = this.hmiData;
+        const cfg = d.config || {};
         const launchBtn = document.getElementById('launch-btn');
         const urlPath = cfg.urlPath || d.name;
         const viewUrl = cfg.isMain ? '/hmi/' : `/hmi/${encodeURIComponent(urlPath)}/`;
@@ -360,7 +365,7 @@ class HmiScreenDetailManager {
 
             if (res && res.success) {
                 window.ui.success(`Uploaded package "${file.name}" successfully`);
-                await this.loadHmi();
+                await this.loadHmi({ preserveForm: true });
             } else {
                 throw new Error(res?.message || 'Failed to upload package');
             }

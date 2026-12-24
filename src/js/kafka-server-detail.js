@@ -21,6 +21,7 @@ class KafkaServerDetail {
         window.registerPageCleanup?.(() => {
             if (this.detailPollInterval) {
                 clearInterval(this.detailPollInterval);
+                this.detailPollInterval = null;
             }
         });
         
@@ -138,6 +139,43 @@ class KafkaServerDetail {
         document.getElementById('server-store').value = server.storeType || '';
         document.getElementById('server-enabled').checked = server.enabled;
 
+        this.renderServerStatus(server);
+
+        // Timestamps
+        document.getElementById('server-created-at').textContent = new Date(server.createdAt).toLocaleString();
+        document.getElementById('server-updated-at').textContent = new Date(server.updatedAt).toLocaleString();
+
+        // Populate streams
+        const tbody = document.getElementById('streams-table-body');
+        tbody.innerHTML = '';
+        if (server.streams && server.streams.length > 0) {
+            server.streams.forEach(s => this.addStreamRow(s.streamName, s.topicFilter, s.retentionHours, s.storeType, s.allowWrite));
+        } else {
+            this.addStreamRow('', '', 168, '', true);
+        }
+    }
+
+    async refreshServerStatus() {
+        const interval = this.detailPollInterval;
+        if (!interval || this.pollPending) return;
+        this.pollPending = true;
+        try {
+            const result = await this.client.query(`
+                query KafkaServerStatus($name: String!) {
+                    kafkaServer(name: $name) { status }
+                }
+            `, { name: this.serverName });
+            if (interval === this.detailPollInterval && result.kafkaServer) {
+                this.renderServerStatus(result.kafkaServer);
+            }
+        } catch (error) {
+            console.warn('Failed to refresh Kafka server status:', error);
+        } finally {
+            this.pollPending = false;
+        }
+    }
+
+    renderServerStatus(server) {
         // Status badge
         const badge = document.getElementById('server-status');
         badge.textContent = server.status;
@@ -151,7 +189,7 @@ class KafkaServerDetail {
         if (server.status === 'STARTING') {
             if (!this.detailPollInterval) {
                 console.log('Starting fast status poll on detail page...');
-                this.detailPollInterval = setInterval(() => this.loadServerDetails(), 1000);
+                this.detailPollInterval = setInterval(() => this.refreshServerStatus(), 1000);
             }
         } else {
             if (this.detailPollInterval) {
@@ -159,19 +197,6 @@ class KafkaServerDetail {
                 clearInterval(this.detailPollInterval);
                 this.detailPollInterval = null;
             }
-        }
-
-        // Timestamps
-        document.getElementById('server-created-at').textContent = new Date(server.createdAt).toLocaleString();
-        document.getElementById('server-updated-at').textContent = new Date(server.updatedAt).toLocaleString();
-
-        // Populate streams
-        const tbody = document.getElementById('streams-table-body');
-        tbody.innerHTML = '';
-        if (server.streams && server.streams.length > 0) {
-            server.streams.forEach(s => this.addStreamRow(s.streamName, s.topicFilter, s.retentionHours, s.storeType, s.allowWrite));
-        } else {
-            this.addStreamRow('', '', 168, '', true);
         }
     }
 

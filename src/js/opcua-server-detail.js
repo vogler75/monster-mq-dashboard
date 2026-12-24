@@ -1,3 +1,4 @@
+import { renderEnabledState } from './connector-status.js';
 // Mounted by the SPA router; resources and handler bindings belong to this visit.
 export function mount(page) {
 const { window, document, ui, setInterval, clearInterval, setTimeout, clearTimeout,
@@ -57,7 +58,7 @@ class OpcUaServerDetailManager {
         }
     }
 
-    async loadServerData() {
+    async loadServerData({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
         try {
@@ -109,7 +110,7 @@ class OpcUaServerDetailManager {
                 throw new Error('OPC UA server not found');
             }
             this.serverData = result.opcUaServers[0];
-            this.renderServerInfo();
+            if (!preserveForm) this.renderServerInfo();
             this.renderAddresses();
             this.renderStatus();
         } catch (e) {
@@ -140,25 +141,10 @@ class OpcUaServerDetailManager {
         document.getElementById('server-namespace-uri').value = d.namespaceUri || '';
         document.getElementById('server-update-interval').value = d.updateInterval;
         document.getElementById('server-buffer-size').value = d.bufferSize;
-        document.getElementById('server-enabled').checked = d.enabled;
         this.renderSecurity(d.security, false);
 
         // Status badge
-        const statusBadge = document.getElementById('server-status');
-        if (d.enabled) {
-            statusBadge.className = 'status-badge status-enabled';
-            statusBadge.textContent = 'ENABLED';
-        } else {
-            statusBadge.className = 'status-badge status-disabled';
-            statusBadge.textContent = 'DISABLED';
-        }
-
-        // Toggle button
-        const toggleBtn = document.getElementById('toggle-server-btn');
-        if (toggleBtn) {
-            toggleBtn.textContent = d.enabled ? 'Stop Server' : 'Start Server';
-            toggleBtn.className = d.enabled ? 'btn btn-warning' : 'btn btn-success';
-        }
+        renderEnabledState(document, 'server', 'Server', d.enabled);
 
         // Timestamps (read-only)
         this.setText('server-created-at', new Date(d.createdAt).toLocaleString());
@@ -446,7 +432,8 @@ class OpcUaServerDetailManager {
             `;
             const result = await this.client.query(mutation, { name: this.serverName, enabled: newState });
             if (result.opcUaServer.toggle.success) {
-                await this.loadServerData();
+                this.serverData.enabled = newState;
+                renderEnabledState(document, 'server', 'Server', newState);
                 this.showSuccess(`OPC UA server ${newState ? 'started' : 'stopped'} successfully`);
             } else {
                 const errors = result.opcUaServer.toggle.errors || ['Unknown error'];
@@ -578,7 +565,7 @@ class OpcUaServerDetailManager {
             const result = await this.client.query(mutation, { serverName: this.serverName, address: newAddress });
             if (result.opcUaServer.addAddress.success) {
                 this.hideAddAddressModal();
-                await this.loadServerData();
+                await this.loadServerData({ preserveForm: true });
                 this.showSuccess('Address mapping added successfully');
             } else {
                 const message = result.opcUaServer.addAddress.message || 'Unknown error';
@@ -637,7 +624,7 @@ class OpcUaServerDetailManager {
             const addResult = await this.client.query(addMutation, { serverName: this.serverName, address: updatedAddress });
             if (addResult.opcUaServer.addAddress.success) {
                 this.hideAddAddressModal();
-                await this.loadServerData();
+                await this.loadServerData({ preserveForm: true });
                 this.showSuccess('Address mapping updated successfully');
             } else {
                 // Rollback: try to re-add the old address
@@ -651,7 +638,7 @@ class OpcUaServerDetailManager {
                     unit: oldAddress.unit || null
                 };
                 await this.client.query(addMutation, { serverName: this.serverName, address: oldAddr });
-                await this.loadServerData();
+                await this.loadServerData({ preserveForm: true });
                 const message = addResult.opcUaServer.addAddress.message || 'Unknown error';
                 this.showError('Failed to update address (add step): ' + message + '. Old address restored.');
             }
@@ -681,7 +668,7 @@ class OpcUaServerDetailManager {
             `;
             const result = await this.client.query(mutation, { serverName: this.serverName, mqttTopic: address.mqttTopic });
             if (result.opcUaServer.removeAddress.success) {
-                await this.loadServerData();
+                await this.loadServerData({ preserveForm: true });
                 this.showSuccess('Address mapping removed successfully');
             } else {
                 const message = result.opcUaServer.removeAddress.message || 'Unknown error';

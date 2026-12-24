@@ -1,3 +1,4 @@
+import { renderEnabledState } from './connector-status.js';
 // Mounted by the SPA router; resources and handler bindings belong to this visit.
 export function mount(page) {
 const { window, document, ui, setInterval, clearInterval, setTimeout, clearTimeout,
@@ -174,7 +175,6 @@ class NatsClientDetailManager {
         document.getElementById('client-connect-timeout').value = cfg.connectTimeoutMs || 5000;
         document.getElementById('client-reconnect-delay').value = cfg.reconnectDelayMs || 5000;
         document.getElementById('client-max-reconnects').value = cfg.maxReconnectAttempts !== undefined ? cfg.maxReconnectAttempts : -1;
-        document.getElementById('client-enabled').checked = d.enabled;
 
         this.onAuthTypeChange(cfg.authType || 'ANONYMOUS');
         this.onJetStreamChange(cfg.useJetStream || false);
@@ -182,14 +182,7 @@ class NatsClientDetailManager {
         this.setText('client-created-at', d.createdAt ? new Date(d.createdAt).toLocaleString() : '-');
         this.setText('client-updated-at', d.updatedAt ? new Date(d.updatedAt).toLocaleString() : '-');
 
-        const statusBadge = document.getElementById('client-status');
-        if (d.enabled) {
-            statusBadge.className = 'status-badge status-enabled';
-            statusBadge.textContent = 'ENABLED';
-        } else {
-            statusBadge.className = 'status-badge status-disabled';
-            statusBadge.textContent = 'DISABLED';
-        }
+        renderEnabledState(document, 'client', 'Client', d.enabled);
 
         document.getElementById('client-content').style.display = 'block';
         document.getElementById('addresses-section').style.display = 'block';
@@ -569,7 +562,8 @@ class NatsClientDetailManager {
             `;
             const result = await this.client.query(mutation, { name: this.clientName, enabled: newState });
             if (result.natsClient.toggle.success) {
-                await this.loadClientData();
+                this.clientData.enabled = newState;
+                renderEnabledState(document, 'client', 'Client', newState);
                 this.showSuccess(`NATS client ${newState ? 'started' : 'stopped'} successfully`);
             } else {
                 const errors = result.natsClient.toggle.errors || ['Unknown error'];

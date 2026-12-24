@@ -1,3 +1,4 @@
+import { renderEnabledState } from './connector-status.js';
 // Mutual-TLS fields (issue #111). Older brokers lack them, so both the query
 // selection and the mutation input are filtered by schema introspection.
 const TLS_QUERY_FIELDS = ['tlsCaCertPath', 'tlsClientCertPath', 'tlsClientKeyPath', 'tlsClientKeyPasswordSet',
@@ -317,7 +318,7 @@ class MqttClientDetailManager {
         }
     }
 
-    async loadClientData() {
+    async loadClientData({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -349,7 +350,7 @@ class MqttClientDetailManager {
             }
 
             this.clientData = result.mqttClients[0];
-            this.renderClientInfo();
+            if (!preserveForm) this.renderClientInfo();
             this.renderAddressesList();
 
         } catch (error) {
@@ -393,7 +394,6 @@ class MqttClientDetailManager {
         // Toggle v5 sections visibility
         toggleMqtt5Options();
         
-        document.getElementById('client-enabled').checked = d.enabled;
         document.getElementById('client-clean-session').checked = cfg.cleanSession;
         // Default to true (secure by default) if undefined or null
         const sslVerifyFromServer = (cfg.sslVerifyCertificate === true || cfg.sslVerifyCertificate === false) ? cfg.sslVerifyCertificate : true;
@@ -411,21 +411,7 @@ class MqttClientDetailManager {
         this.setText('client-updated-at', new Date(d.updatedAt).toLocaleString());
 
         // Status badge
-        const statusBadge = document.getElementById('client-status');
-        if (d.enabled) {
-            statusBadge.className = 'status-badge status-enabled';
-            statusBadge.textContent = 'ENABLED';
-        } else {
-            statusBadge.className = 'status-badge status-disabled';
-            statusBadge.textContent = 'DISABLED';
-        }
-
-        // Update action buttons
-        const toggleBtn = document.getElementById('toggle-client-btn');
-        if (toggleBtn) {
-            toggleBtn.textContent = d.enabled ? 'Stop Bridge' : 'Start Bridge';
-            toggleBtn.className = d.enabled ? 'btn btn-warning' : 'btn btn-success';
-        }
+        renderEnabledState(document, 'client', 'Bridge', d.enabled);
 
         // Show content
         document.getElementById('client-content').style.display = 'block';
@@ -659,7 +645,8 @@ class MqttClientDetailManager {
             });
 
             if (result.mqttClient.toggle.success) {
-                await this.loadClientData();
+                this.clientData.enabled = newState;
+                renderEnabledState(document, 'client', 'Bridge', newState);
                 this.showSuccess(`Bridge ${newState ? 'started' : 'stopped'} successfully`);
             } else {
                 const errors = result.mqttClient.toggle.errors || ['Unknown error'];
@@ -757,7 +744,7 @@ class MqttClientDetailManager {
 
             if (result.mqttClient.addAddress.success) {
                 this.hideAddAddressModal();
-                await this.loadClientData();
+                await this.loadClientData({ preserveForm: true });
                 this.showSuccess('Address mapping added successfully');
             } else {
                 const errors = result.mqttClient.addAddress.errors || ['Unknown error'];
@@ -909,7 +896,7 @@ class MqttClientDetailManager {
 
             if (result.mqttClient.updateAddress.success) {
                 this.hideEditAddressModal();
-                await this.loadClientData();
+                await this.loadClientData({ preserveForm: true });
                 this.showSuccess('Address mapping updated successfully');
             } else {
                 const errors = result.mqttClient.updateAddress.errors || ['Unknown error'];
@@ -954,7 +941,7 @@ class MqttClientDetailManager {
             });
 
             if (result.mqttClient.deleteAddress.success) {
-                await this.loadClientData();
+                await this.loadClientData({ preserveForm: true });
                 this.showSuccess('Address mapping deleted successfully');
             } else {
                 const errors = result.mqttClient.deleteAddress.errors || ['Unknown error'];

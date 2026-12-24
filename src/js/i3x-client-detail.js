@@ -116,7 +116,7 @@ class I3xClientDetailManager {
         }
     }
 
-    async loadClientData() {
+    async loadClientData({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -163,7 +163,7 @@ class I3xClientDetailManager {
             }
 
             this.clientData = result.i3xClients[0];
-            this.renderClientInfo();
+            if (!preserveForm) this.renderClientInfo();
             this.renderAddressesList();
 
         } catch (error) {
@@ -485,7 +485,7 @@ class I3xClientDetailManager {
 
             if (result.i3xClient.addAddress.success) {
                 this.hideAddAddressModal();
-                await this.loadClientData();
+                await this.loadClientData({ preserveForm: true });
                 ui.success('Address mapping added successfully');
             } else {
                 const errors = result.i3xClient.addAddress.errors || ['Unknown error'];
@@ -574,7 +574,7 @@ class I3xClientDetailManager {
 
             if (result.i3xClient.updateAddress.success) {
                 this.hideEditAddressModal();
-                await this.loadClientData();
+                await this.loadClientData({ preserveForm: true });
                 ui.success('Address mapping updated successfully');
             } else {
                 const errors = result.i3xClient.updateAddress.errors || ['Unknown error'];
@@ -606,7 +606,7 @@ class I3xClientDetailManager {
                 });
 
                 if (result.i3xClient.deleteAddress.success) {
-                    await this.loadClientData();
+                    await this.loadClientData({ preserveForm: true });
                     ui.success('Address mapping deleted successfully');
                 } else {
                     const errors = result.i3xClient.deleteAddress.errors || ['Unknown error'];

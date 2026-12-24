@@ -99,7 +99,7 @@ class OpcUaDeviceDetailManager {
         }
     }
 
-    async loadDevice() {
+    async loadDevice({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -173,7 +173,8 @@ class OpcUaDeviceDetailManager {
                 return;
             }
 
-            this.renderDevice();
+            if (!preserveForm) this.renderDevice();
+            this.renderAddresses();
 
         } catch (error) {
             console.error('Error loading device:', error);
@@ -246,9 +247,6 @@ class OpcUaDeviceDetailManager {
                 (writeConfig.enabled || writeConfig.requestResponseEnabled) ? 'block' : 'none';
         }
         this.updateWriteTopicInfo();
-
-        // Render addresses
-        this.renderAddresses();
 
         // Show content
         document.getElementById('device-content').style.display = 'block';
@@ -560,7 +558,7 @@ class OpcUaDeviceDetailManager {
 
             if (result.opcUaDevice.addAddress.success) {
                 this.hideAddAddressModal();
-                await this.loadDevice();
+                await this.loadDevice({ preserveForm: true });
                 this.showSuccess(`Address "${addressData.address}" added successfully`);
             } else {
                 const errors = result.opcUaDevice.addAddress.errors || ['Unknown error'];
@@ -649,12 +647,12 @@ class OpcUaDeviceDetailManager {
 
             if (addResult.opcUaDevice.addAddress.success) {
                 this.hideEditAddressModal();
-                await this.loadDevice();
+                await this.loadDevice({ preserveForm: true });
                 this.showSuccess('Address updated successfully');
             } else {
                 const errors = addResult.opcUaDevice.addAddress.errors || ['Unknown error'];
+                await this.loadDevice({ preserveForm: true });
                 this.showError('Failed to update address: ' + errors.join(', '));
-                await this.loadDevice();
             }
         } catch (error) {
             console.error('Error editing address:', error);
@@ -695,7 +693,7 @@ class OpcUaDeviceDetailManager {
             });
 
             if (result.opcUaDevice.deleteAddress.success) {
-                await this.loadDevice();
+                await this.loadDevice({ preserveForm: true });
                 this.showSuccess(`Address "${this.deleteAddressName}" deleted successfully`);
             } else {
                 const errors = result.opcUaDevice.deleteAddress.errors || ['Unknown error'];

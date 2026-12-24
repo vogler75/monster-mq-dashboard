@@ -56,7 +56,7 @@ class ArchiveGroupDetailManager {
         try {
             await this.loadData();
             await this.filterStorageOptions();
-            this.renderForm();
+            await this.renderForm();
         } catch (error) {
             this.showError('Failed to load archive group: ' + error.message);
         } finally {
@@ -132,10 +132,10 @@ class ArchiveGroupDetailManager {
             }
         `, { name: this.groupName });
 
-        this.groupData = result.archiveGroup;
-        if (!this.groupData) {
+        if (!result.archiveGroup) {
             throw new Error('Archive group not found');
         }
+        this.groupData = result.archiveGroup;
     }
 
     async renderForm() {
@@ -160,7 +160,7 @@ class ArchiveGroupDetailManager {
         if (this.redisServerEnabled) {
             document.getElementById('group-redis-db-number').value = g.redisDbNumber ?? '';
         }
-        this.updateDatabaseConnectionOptions();
+        await this.updateDatabaseConnectionOptions();
 
         // Hide read-only checkboxes if the broker schema doesn't support them
         const infoFields = await window.graphqlClient.getTypeFields('ArchiveGroupInfo');
@@ -187,6 +187,13 @@ class ArchiveGroupDetailManager {
         this.updateQueueTypeVisibility();
 
         this.updateLastValRetentionHelp();
+        this.renderStatus();
+        this.setupAnalytics();
+    }
+
+    renderStatus() {
+        const g = this.groupData;
+        document.getElementById('archive-enabled-hint').hidden = !g.enabled;
 
         // Status badge
         const badge = document.getElementById('status-badge');
@@ -226,7 +233,10 @@ class ArchiveGroupDetailManager {
             indicators.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">No connection data available</span>';
         }
 
-        // Setup lazy-loaded Archive Analytics section
+    }
+
+    setupAnalytics() {
+        const g = this.groupData;
         const analyticsSection = document.getElementById('analytics-section');
         if (analyticsSection) {
             if (!this.isNew && g.archiveType !== 'NONE') {
@@ -335,7 +345,7 @@ class ArchiveGroupDetailManager {
             return;
         }
 
-        group.style.display = 'block';
+        group.style.display = '';
         const current = select.value || this.groupData?.databaseConnectionName || '';
         select.innerHTML = '<option value="">Select connection...</option>';
 
@@ -480,10 +490,23 @@ class ArchiveGroupDetailManager {
         }
     }
 
+    setBusy(busy, saving = false) {
+        this.busy = busy;
+        for (const id of ['save-btn', 'toggle-btn', 'delete-btn']) {
+            document.getElementById(id).disabled = busy;
+        }
+        // A successful save reloads the form. Prevent edits during that round trip.
+        if (saving) {
+            for (const card of document.querySelectorAll('.section-card')) card.inert = busy;
+        }
+    }
+
     async saveGroup() {
+        if (this.busy || (!this.isNew && !this.groupData)) return;
         const data = this.collectFormData();
         if (!this.validateFormData(data)) return;
 
+        this.setBusy(true, true);
         try {
             let result;
             if (this.isNew) {
@@ -522,6 +545,15 @@ class ArchiveGroupDetailManager {
                 if (!updateFields.has('lastValReadOnly')) delete input.lastValReadOnly;
                 if (!updateFields.has('archiveReadOnly')) delete input.archiveReadOnly;
 
+                if (this.groupData.enabled) {
+                    if (!await ui.confirm({
+                        title: 'Disable archive and save changes?',
+                        message: 'Disabling the archive interrupts data collection. Your edits will be preserved. The archive will stay disabled until you enable it again.',
+                        confirmLabel: 'Disable & Save'
+                    })) return;
+                    if (!await this.changeEnabled(false)) return;
+                }
+
                 result = await window.graphqlClient.query(`
                     mutation UpdateArchiveGroup($input: UpdateArchiveGroupInput!) {
                         archiveGroup {
@@ -534,22 +566,41 @@ class ArchiveGroupDetailManager {
                 `, { input });
 
                 if (result.archiveGroup.update.success) {
+                    ui.clearError();
                     ui.markPageSaved();
-                    this.showSuccess('Archive group saved successfully.');
-                    await this.loadData();
-                    this.renderForm();
+                    this.showSuccess('Archive group saved. Select Enable to resume data collection.');
+                    try {
+                        await this.loadData();
+                        await this.renderForm();
+                    } catch (error) {
+                        this.showError('Changes saved, but the page could not refresh: ' + error.message);
+                    }
                 } else {
                     this.showError(result.archiveGroup.update.message || 'Failed to update archive group.');
                 }
             }
         } catch (error) {
             this.showError('Failed to save archive group: ' + error.message);
+        } finally {
+            this.setBusy(false, true);
         }
     }
 
     async toggleEnabled() {
-        if (!this.groupData) return;
+        if (this.busy || !this.groupData) return;
         const enable = !this.groupData.enabled;
+        this.setBusy(true);
+        try {
+            if (await this.changeEnabled(enable)) {
+                ui.clearError();
+                this.showSuccess(`Archive group ${enable ? 'enabled' : 'disabled'}.`);
+            }
+        } finally {
+            this.setBusy(false);
+        }
+    }
+
+    async changeEnabled(enable) {
         const methodName = enable ? 'enable' : 'disable';
         try {
             const result = await window.graphqlClient.query(`
@@ -563,16 +614,28 @@ class ArchiveGroupDetailManager {
                 }
             `, { name: this.groupName });
 
-            if (result.archiveGroup[methodName].success) {
-                this.showSuccess(`Archive group ${enable ? 'enabled' : 'disabled'}.`);
-                await this.loadData();
-                this.renderForm();
-            } else {
+            if (!result.archiveGroup[methodName].success) {
                 this.showError(result.archiveGroup[methodName].message || `Failed to ${methodName} archive group.`);
+                return false;
             }
         } catch (error) {
             this.showError(`Failed to ${methodName} archive group: ` + error.message);
+            return false;
         }
+
+        // Keep the confirmed state even if the status query fails. Never replace the draft.
+        this.groupData.enabled = enable;
+        try {
+            await this.loadData();
+        } catch (error) {
+            console.warn('Failed to refresh archive group status:', error);
+        }
+        this.renderStatus();
+        if (this.groupData.enabled !== enable) {
+            this.showError('Archive status changed unexpectedly. Check the current status and try again.');
+            return false;
+        }
+        return true;
     }
 
     async showDeleteModal() {

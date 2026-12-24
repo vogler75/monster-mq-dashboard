@@ -154,7 +154,7 @@ class WinCCUaClientDetailManager {
         if (deleteBtn) deleteBtn.style.display = 'none';
     }
 
-    async loadClient() {
+    async loadClient({ preserveForm = false } = {}) {
         this.showLoading(true);
         this.hideError();
 
@@ -213,7 +213,9 @@ class WinCCUaClientDetailManager {
                 return;
             }
 
-            this.renderClient();
+            if (!preserveForm) this.renderClient();
+            this.addresses = this.clientData.config.addresses || [];
+            this.renderAddresses();
 
         } catch (error) {
             console.error('Error loading client:', error);
@@ -288,10 +290,6 @@ class WinCCUaClientDetailManager {
         document.getElementById('client-convert-underscore-to-slash').checked = transformConfig.convertUnderscoreToSlash;
         document.getElementById('client-regex-pattern').value = transformConfig.regexPattern || '';
         document.getElementById('client-regex-replacement').value = transformConfig.regexReplacement || '';
-
-        // Addresses
-        this.addresses = this.clientData.config.addresses || [];
-        this.renderAddresses();
 
         // Timestamps
         document.getElementById('timestamps-section').style.display = 'block';
@@ -607,7 +605,7 @@ class WinCCUaClientDetailManager {
 
             if (response.success) {
                 // Reload client data to get updated addresses
-                await this.loadClient();
+                await this.loadClient({ preserveForm: true });
                 this.showSuccess(isEditing ? 'Subscription updated successfully' : 'Subscription added successfully');
             } else {
                 const errors = response.errors || ['Unknown error'];
@@ -658,7 +656,7 @@ class WinCCUaClientDetailManager {
 
                 if (result.winCCUaDevice.deleteAddress.success) {
                     // Reload client data to get updated addresses
-                    await this.loadClient();
+                    await this.loadClient({ preserveForm: true });
                     this.showSuccess('Subscription deleted successfully');
                 } else {
                     const errors = result.winCCUaDevice.deleteAddress.errors || ['Unknown error'];
